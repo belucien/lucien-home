@@ -9,7 +9,7 @@ on:
 permissions:
   contents: write
 env:
-  ELECTRON: 39.2.0
+  ELECTRON: 39.8.10
 jobs:
   build:
     runs-on: ubuntu-latest

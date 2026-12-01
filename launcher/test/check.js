@@ -28,6 +28,12 @@ const bv = (fs.readFileSync(path.join(ROOT, "apps", "budget", "Code.gs"), "utf8"
 const bc = (fs.readFileSync(path.join(ROOT, "apps", "budget", "Index.html"), "utf8").match(/CLIENT_VERSION="([^"]+)"/) || [])[1];
 ok(bv && bv === bc, `Budget Code.gs (${bv}) and Index.html (${bc}) versions match`);
 
+// 2b. the app screens' permission list is set on the partitions the app views really use
+const mainJs = fs.readFileSync(path.join(ROOT, "launcher", "app", "main.js"), "utf8");
+const permLine = (mainJs.match(/^.*setPermissionRequestHandler.*$/m) || [""])[0];
+const permParts = [...permLine.matchAll(/"(persist:[a-z]+)"/g)].map(m => m[1]);
+ok(/partition: "persist:" \+ kind/.test(mainJs) && ["persist:planner", "persist:budget"].every(p => permParts.includes(p)), "permission list covers the Planner and Budget partitions");
+
 // 3. calculations on sample data
 const Calc = require(path.join(ROOT, "launcher", "app", "renderer", "calc.js"));
 const pad = n => String(n).padStart(2, "0"), d0 = new Date(), ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());

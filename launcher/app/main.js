@@ -193,9 +193,7 @@ function checkAlerts(s) {
   fresh.forEach(a => {
     settings.notified[a.key] = today;
     settings.alerts.unshift({ ...a, at: Date.now(), seen: false });
-    const n = new Notification({ title: a.title, body: a.body, icon: path.join(ASSETS, a.app + ".png") });
-    n.on("click", () => { showMain(); openApp(a.app); });
-    n.show();
+    notify({ title: a.title, body: a.body, icon: path.join(ASSETS, a.app + ".png") }, () => { showMain(); openApp(a.app); });
   });
   settings.alerts = settings.alerts.slice(0, 40);
   const cutoff = Calc.addDays(today, -40); for (const k of Object.keys(settings.notified)) if (settings.notified[k] < cutoff) delete settings.notified[k];
@@ -204,6 +202,13 @@ function checkAlerts(s) {
 
 /* ---------------- the window ---------------- */
 let win = null, tray = null, quitting = false;
+const liveNotes = new Set();   // shown notifications are kept referenced, or Windows may drop their click
+function notify(opts, onClick) {
+  const n = new Notification(opts); liveNotes.add(n);
+  const drop = () => liveNotes.delete(n);
+  n.on("click", () => { drop(); if (onClick) onClick(); }); n.on("close", drop); n.on("failed", drop);
+  n.show(); if (liveNotes.size > 50) liveNotes.delete(liveNotes.values().next().value);
+}
 function send(ch, v) { if (win && !win.isDestroyed()) win.webContents.send(ch, v); }
 function createMain(show = true) {
   const b = settings.bounds || { width: 1380, height: 880 };
@@ -223,7 +228,7 @@ function createMain(show = true) {
     if (!quitting && settings.closeToTray) {
       e.preventDefault(); win.hide();
       if (!settings.trayTipShown && Notification.isSupported()) { settings.trayTipShown = true; save();
-        new Notification({ title: "Lucien Home is still running", body: "It's in the tray by the clock, so reminders keep working. Right-click it to quit.", icon: path.join(ASSETS, "icon.png") }).show(); }
+        notify({ title: "Lucien Home is still running", body: "It's in the tray by the clock, so reminders keep working. Right-click it to quit.", icon: path.join(ASSETS, "icon.png") }); }
     }
   });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) openWeb(url); return { action: "deny" }; });
@@ -343,8 +348,7 @@ function publish(manual) {
   if (JSON.stringify(update) !== before || manual) send("update", updatePayload());
   if (update && update.ready && settings.notifyUpdate !== update.version && Notification.isSupported() && !manual) {
     settings.notifyUpdate = update.version; save();
-    const n = new Notification({ title: `Lucien Home ${update.version} is ready`, body: "Click Update in the top bar. It installs in a few seconds and reopens.", icon: path.join(ASSETS, "icon.png") });
-    n.on("click", () => showMain("settings:updates")); n.show();
+    notify({ title: `Lucien Home ${update.version} is ready`, body: "Click Update in the top bar. It installs in a few seconds and reopens.", icon: path.join(ASSETS, "icon.png") }, () => showMain("settings:updates"));
   }
   return update;
 }
@@ -366,10 +370,11 @@ async function download(info) {
   fs.mkdirSync(UPDIR(), { recursive: true });
   const final = path.join(UPDIR(), `Lucien Home Setup ${info.version}.exe`), part = final + ".part";
   dl = { version: info.version, notes: info.notes, progress: 0 }; publish(false);
+  let out = null;
   try {
     const r = await net.fetch(info.url, { headers: { "User-Agent": "Lucien-Home" } });
     if (!r.ok || !r.body) throw new Error("download " + r.status);
-    const out = fs.createWriteStream(part), hash = require("crypto").createHash("sha256");
+    out = fs.createWriteStream(part); const hash = require("crypto").createHash("sha256");
     const reader = r.body.getReader(); let got = 0, lastSent = 0;
     for (;;) {
       const { done, value } = await reader.read(); if (done) break;
@@ -383,7 +388,7 @@ async function download(info) {
     if (info.digest && /^sha256:/i.test(info.digest) && hash.digest("hex") !== info.digest.slice(7).toLowerCase()) throw new Error("checksum mismatch");
     fs.renameSync(part, final);
     try { fs.readdirSync(UPDIR()).forEach(f => { if (f !== path.basename(final)) fs.unlinkSync(path.join(UPDIR(), f)); }); } catch (e) {}
-  } catch (e) { try { fs.unlinkSync(part); } catch (er) {} ghError = "The update download didn't finish. It will try again later."; }
+  } catch (e) { if (out && !out.closed) { const shut = new Promise(res => { out.once("close", res); setTimeout(res, 3000); }); out.destroy(); await shut; } try { fs.unlinkSync(part); } catch (er) {} ghError = "The update download didn't finish. It will try again later."; }
   dl = null; publish(false);
 }
 async function checkUpdate(manual) {
@@ -620,7 +625,8 @@ function takeJustUpdated() { const f = settings.updatedFrom; if (f && f !== app.
 app.on("second-instance", () => showMain());
 app.whenReady().then(() => {
   settings = load(); importFamily(); loadCache();
-  session.fromPartition("persist:apps").setPermissionRequestHandler((wc, perm, cb) => cb(["clipboard-sanitized-write", "notifications", "media", "fullscreen"].includes(perm)));
+  // the Planner and Budget screens run in their own partitions ("persist:apps" was never used, so the list didn't apply)
+  for (const part of ["persist:planner", "persist:budget"]) session.fromPartition(part).setPermissionRequestHandler((wc, perm, cb) => cb(["clipboard-sanitized-write", "notifications", "media", "fullscreen"].includes(perm)));
   const startHidden = process.argv.includes("--hidden") || settings.maint.startHidden;
   if (settings.maint.startHidden) { settings.maint.startHidden = false; save(); }
   createMain(!startHidden);

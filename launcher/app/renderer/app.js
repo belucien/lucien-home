@@ -6,7 +6,7 @@ const { parseD, days, addDays, ymd, MON } = Calc;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DOWL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-const S = { settings: null, sum: null, version: "", view: "home", hist: [], fwd: [], featured: "planner", heroPaused: false, alerts: [], calFilter: "all", setPage: "apps", tests: {}, app: { open: null, opened: [] }, maximized: false, pin: "" };
+const S = { settings: null, sum: null, version: "", view: "home", hist: [], fwd: [], heroPaused: false, alerts: [], calFilter: "all", setPage: "apps", tests: {}, app: { open: null, opened: [] }, maximized: false, pin: "" };
 const META = {
   planner: { name: "Lucien Family Planner", short: "Planner", sub: "Lists · Dates · Meals · Shop", art: "art-plan", color: "var(--plan)" },
   budget: { name: "Family Budget Log", short: "Budget", sub: "Spending · Bills · Debt · Plan", art: "art-bud", color: "var(--bud)" }
@@ -265,31 +265,6 @@ function homeHTML() {
   h += glanceHTML();
   return `<div class="home">${h}</div>`;
 }
-function appCardHTML(k) {
-  const st = status(k), p = P(), b = B();
-  let facts = [];
-  if (k === "planner" && p) { const nx = p.countdowns.find(c => c.kind !== "holiday"); facts = [
-      ["Next up", nx ? `${nx.name} · ${whenDays(nx.days).toLowerCase()}` : "Nothing planned"],
-      [p.baby ? p.baby.name : "To do", p.baby ? `${p.baby.done} / ${p.baby.total} done` : plural(p.itemsLeft, "item")],
-      ["Tonight", p.tonight || "Not planned"], ["Shop list", plural(p.shopCount, "item")]]; }
-  if (k === "budget" && b) { const h = S.sum.budgetHouse || b, nb = h.bills[0]; facts = [
-      [`Spent in ${b.month.label}`, hideMoney() ? "hidden" : money0(b.month.mtd) + (b.month.budget != null ? " of " + money0(b.month.budget) : "")],
-      ["Next bill", nb ? `${nb.name} · ${whenDays(nb.days).toLowerCase()}` : "None due"],
-      ["Bills this week", String(h.bills.filter(x => x.days <= 7).length)],
-      ["Debt", hideMoney() ? "hidden" : money0(b.loanTotal + b.cardTotal)]]; }
-  const name = (k === "planner" && p && p.appName) || (k === "budget" && b && b.appName) || META[k].name;
-  return `<article class="appcard"><button class="art" data-open="${k}" aria-label="Open ${esc(name)}">${S.settings.apps[k].cover ? cover(k) : `<svg viewBox="10 6 280 280" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#${META[k].art}" width="300" height="400"/></svg>`}</button><div class="bd">
-    <h3>${esc(name)}</h3><div class="sub">${esc(META[k].sub)}</div>
-    ${facts.length ? `<div class="facts">${facts.map(f => `<div><span>${esc(f[0])}</span><b title="${esc(f[1])}">${esc(f[1])}</b></div>`).join("")}</div>` : `<div class="sub" style="margin-top:6px">${st.setup ? "Add its link in Settings › Apps to see it here." : esc(st.text)}</div>`}
-    <div class="foot"><button class="btn pri" ${st.setup ? `data-go="settings"` : `data-open="${k}"`}><svg><use href="#i-play"/></svg>${st.setup ? (st.text.startsWith("Sign in") ? "Sign in" : "Connect") : "Open"}</button>
-      <span class="cs st ${st.cls}">${st.cls === "good" ? "● " : st.cls === "warn" ? "▲ " : "○ "}${esc(st.text.replace(/ · Version.*/, ""))}</span></div></div></article>`;
-}
-function tileHTML(k) {
-  const st = status(k);
-  return `<div><button class="tile" data-open="${k}" aria-label="Open ${esc(META[k].name)}"><div class="cover">${cover(k)}</div></button>
-    <div class="ct">${esc((k === "planner" && P() && P().appName) || (k === "budget" && B() && B().appName) || META[k].name)}</div>
-    <div class="cs">${esc(META[k].sub)}</div><div class="cs st ${st.cls}">${st.cls === "good" ? "● " : st.cls === "warn" ? "▲ " : "○ "}${esc(st.text.replace(/ · Version.*/, ""))}</div></div>`;
-}
 function cardHTML(x) {
   const today = x.days === 0 || x.now, n = x.now && !x.days ? 0 : x.days;
   const big = x.late ? `<b>${-n}</b>day${n === -1 ? "" : "s"} late` : n === 0 ? `<b>Today</b>` : `<b>${n}</b>day${n === 1 ? "" : "s"}`;
@@ -403,16 +378,23 @@ function chartsHTML() {
     </div></section>`;
 }
 /* chart tooltip: one for the whole page */
+let tipOn = null;   // the chart part the tooltip is showing
+function tipOff() {
+  if (!tipOn) return;
+  const c = tipOn.closest("svg") && tipOn.closest("svg").querySelector(".cross"); if (c) c.style.display = "none";
+  tipOn.classList.remove("on"); tipOn = null;
+}
 document.addEventListener("pointermove", e => {
   const tip = $("#ctip"), hitEl = e.target.closest && e.target.closest("[data-tip]");
-  document.querySelectorAll(".chart .cross").forEach(c => c.style.display = "none");
-  document.querySelectorAll(".bar-g.on").forEach(g => g.classList.remove("on"));
-  if (!hitEl || hideMoney()) { tip.hidden = true; return; }
-  const svg = hitEl.closest("svg");
-  if (hitEl.dataset.hx && svg) { const c = svg.querySelector(".cross"); c.setAttribute("x1", hitEl.dataset.hx); c.setAttribute("x2", hitEl.dataset.hx); c.style.display = ""; }
-  if (hitEl.classList.contains("bar-g")) hitEl.classList.add("on");
-  const [head, ...rows] = hitEl.dataset.tip.split("|");
-  tip.innerHTML = `<b>${esc(head)}</b>${rows.map(r => `<span>${esc(r)}</span>`).join("")}`; tip.hidden = false;
+  if (!hitEl || hideMoney()) { tipOff(); if (!tip.hidden) tip.hidden = true; return; }
+  if (hitEl !== tipOn || tip.hidden) {
+    tipOff(); tipOn = hitEl;
+    const svg = hitEl.closest("svg");
+    if (hitEl.dataset.hx && svg) { const c = svg.querySelector(".cross"); c.setAttribute("x1", hitEl.dataset.hx); c.setAttribute("x2", hitEl.dataset.hx); c.style.display = ""; }
+    if (hitEl.classList.contains("bar-g")) hitEl.classList.add("on");
+    const [head, ...rows] = hitEl.dataset.tip.split("|");
+    tip.innerHTML = `<b>${esc(head)}</b>${rows.map(r => `<span>${esc(r)}</span>`).join("")}`; tip.hidden = false;
+  }
   const r = tip.getBoundingClientRect(), x = Math.min(innerWidth - r.width - 12, e.clientX + 14), y = Math.min(innerHeight - r.height - 12, e.clientY + 14);
   tip.style.left = x + "px"; tip.style.top = y + "px";
 }, { passive: true });
@@ -495,7 +477,7 @@ function yearHTML(c, all, t) {
     const cur = t.slice(0, 7) === a.slice(0, 7);
     return `<button class="ymon ${cur ? "cur" : ""} ${b < t ? "past" : ""}" data-calmonth="${a}"><header><b>${m}</b><span>${plural(ev.filter(x => x.ek !== "holiday").length, "date")} · ${plural(bl.length, "bill")}</span></header>
       <div class="ydots">${dots}</div>
-      <div class="yfoot">${bl.length ? `<span>${hideMoney() ? plural(pd.length, "paid") : esc(money0(pd.reduce((s, x) => s + x.amount, 0))) + " paid"}</span>${due.length ? `<span class="${due.some(x => x.status === "late") ? "bad" : ""}">${hideMoney() ? due.length + " to pay" : esc(money0(due.reduce((s, x) => s + x.amount, 0))) + " to pay"}</span>` : ""}` : `<span>No bills</span>`}</div>
+      <div class="yfoot">${bl.length ? `<span>${hideMoney() ? plural(pd.length, "paid") : esc(money0(pd.reduce((s, x) => s + (x.amount || 0), 0))) + " paid"}</span>${due.length ? `<span class="${due.some(x => x.status === "late") ? "bad" : ""}">${hideMoney() ? due.length + " to pay" : esc(money0(due.reduce((s, x) => s + (x.amount || 0), 0))) + " to pay"}</span>` : ""}` : `<span>No bills</span>`}</div>
       <div class="ytop">${ev.filter(x => x.ek !== "holiday").slice(0, 1).map(x => `<span><i style="background:var(--plan)"></i>${esc(parseD(x.date).getDate() + " · " + x.name)}</span>`).join("")}</div></button>`; }).join("")}</div>`;
 }
 function tlTile(x, showDate) {
@@ -507,18 +489,6 @@ function tlTile(x, showDate) {
     <div class="bt1"><span class="src"><i style="background:${META[x.src].color}"></i>${esc(x.kind)}</span></div>
     <div class="bname">${esc(x.name)}</div>${x.src === "budget" ? `<div class="bamt">${$m(x.amount, false)}</div>` : ""}${when ? `<div class="bwhen">${esc(when)}</div>` : ""}
     ${st || tags.length ? `<div class="btags">${st ? `<span class="tag2 st ${st[1]}">${st[1] === "ok" ? "✓ " : ""}${esc(st[0])}</span>` : ""}${tags.map(t => `<span class="tag2">${esc(t)}</span>`).join("")}</div>` : ""}</button>`;
-}
-function calTileHTML(x) {
-  const d = x.now && !x.days ? 0 : x.days, today = d === 0, dt = parseD(x.date);
-  const big = x.late ? `<b>${-d}</b><span>day${d === -1 ? "" : "s"} late</span>` : today ? `<b>Today</b>` : d === 1 ? `<b>Tomorrow</b>` : `<b>${d}</b><span>days</span>`;
-  const tags = x.src === "budget" ? [x.bill.split ? "Split" : "", x.bill.share ? "Your half" : "", x.bill.autopay ? "Autopay" : "", x.bill.loan ? "Loan" : ""].filter(Boolean) : [];
-  const where = x.src === "planner" ? [x.time ? tLabel(x.time) : "", x.end ? "until " + dLabel(x.end) : "", x.place].filter(Boolean).join(" · ") : "";
-  return `<article class="ctile ${x.late ? "late" : today ? "today" : ""} ${x.src}">
-    <div class="ctop"><span class="src"><i style="background:${META[x.src].color}"></i>${esc(x.kind)}</span>${x.src === "budget" ? `<span class="amt">${$m(x.bill.amount, false)}</span>` : ""}</div>
-    <div class="cdate"><div class="cal"><span>${MON[dt.getMonth()]}</span><b>${dt.getDate()}</b></div><div class="cnt">${big}</div></div>
-    <div class="cname" title="${esc(x.name)}">${esc(x.name)}</div>
-    <div class="cwhen">${esc(DOWL[dt.getDay()])}${where ? " · " + esc(where) : ""}</div>
-    <div class="cfoot">${tags.map(t => `<span class="tag2">${esc(t)}</span>`).join("")}<button class="btn sm2" data-open="${x.src}">Open</button></div></article>`;
 }
 
 /* ---- Notifications ---- */
@@ -572,7 +542,7 @@ function setApps() {
     ${whoBlock()}
     <div class="grp"><h3>Lucien Family Planner</h3><div class="box">${linkBlock("planner")}${coverBlock("planner")}</div></div>
     <div class="grp"><h3>Family Budget Log</h3><div class="box">${linkBlock("budget")}${signInBlock()}${coverBlock("budget")}</div></div>
-    <div class="grp"><h3>How it works</h3><div class="box">${tog("hideBanner", S.settings.hideBanner, "Hide Google's banner")}</div>
+    <div class="grp"><h3>How it works</h3><div class="box">
       <div class="it"><div class="tx"><b>Links stay in Lucien Home</b><span>Planner and Budget run right here. Everything you type saves to the same Google Sheet as the phone apps, so everyone sees it on their phone. A link inside an app (a store, a recipe) opens here too.</span></div></div>
     </div></div>`;
 }
@@ -710,7 +680,6 @@ document.addEventListener("click", async e => {
   if (d.resetUpdateFolder) { await savePatch({ updateFolder: "" }); const r = await lh.checkUpdate(); applyUpdate(r); return; }
   if (d.openFolder) return lh.openFolder(d.openFolder);
   if (d.signout) { S.settings = await lh.signOut(); return render(); }
-  if (d.feature) { S.featured = d.feature; S.heroPaused = true; return swapHero(); }
   if (d.slide) { S.slideId = d.slide; S.heroPaused = true; return swapHero(); }
   if (d.cal) { S.calFilter = d.cal; const c = calState(); c.mode = "week"; c.anchor = todayStr(); c.sel = todayStr(); return go("calendar"); }
   if (d.calf) { S.calFilter = d.calf; return render(); }
