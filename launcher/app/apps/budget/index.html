@@ -373,6 +373,8 @@ label.cb input{width:20px;height:20px;accent-color:var(--accent);margin:0}
 .acct .anh{font-style:normal;font-size:.7rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
 .acct .af b.neg{color:var(--bad)}
 .acctgrid.one{grid-template-columns:minmax(0,1fr)}
+.acctgrid.rest{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:10px} .acctgrid.rest .acct{flex:0 1 300px;min-width:240px}
+@media (max-width:700px){ .acctgrid.rest .acct{flex:1 1 100%} }
 @media (min-width:701px){
   .acctgrid.one .acct{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:28px;row-gap:6px;padding:16px 20px;align-content:start}
   .acctgrid.one .acct>*{grid-column:1}
@@ -1224,13 +1226,18 @@ function bankPanelHTML(){
     ${list.filter(a=>canSeeAcct(a)&&a.low.amount<0).map(a=>{ const short=Math.ceil(-a.low.amount), first=a.series.findIndex(v=>v<0), d=new Date(D.today+"T12:00:00"); d.setDate(d.getDate()+Math.max(0,first));
       const each=a.owner==="Household"&&D.people.length>1?Math.ceil(short/D.people.length):0;
       return `<div class="insight warn" style="margin-bottom:10px"><div class="ic">${ICON.info}</div><div><div class="t">${esc(a.name)} runs short around ${MON[d.getMonth()]} ${d.getDate()}</div><div class="s">With the bills coming up it would reach ${money0(a.low.amount)} by ${dshort(a.low.date)}. Adding ${money0(short)} before then covers it${each?` (about ${money0(each)} each)`:""}.</div></div></div>`; }).join("")}
-    <div class="acctgrid${one?" one":""}">${list.map(a=>{ const in30=at(30)(a), lowBad=a.low.amount<0, lowWarn=a.low.amount<100, own=canSeeAcct(a);
+    ${(()=>{ const card=(a,nShow)=>{ const in30=at(30)(a), lowBad=a.low.amount<0, lowWarn=a.low.amount<100, own=canSeeAcct(a);
       const nx=own?a.ahead.slice(0,nShow):[];
+      const coming=nShow===0?"":nx.length?`<div class="anx"><em class="anh">Coming up · next ${nx.length}</em>${nx.map(e=>`<span><i class="${e.amount>0?"in":"out"}"></i>${dshort(e.date)} · ${esc(e.label)} <b class="money">${e.amount>0?"+":"−"}${money0(Math.abs(e.amount))}</b></span>`).join("")}</div>`:own?`<div class="anx"><em class="anh">Coming up</em><span>Nothing expected in the next few weeks</span></div>`:`<div class="anx"><span>Details are private to ${esc(a.owner)}</span></div>`;
       return `<${own?"button":"div"} class="acct ${lowBad?"bad":lowWarn?"warn":""} ${own?"":"ro"}" ${own?`data-acct-open="${esc(a.id)}"`:`title="${esc(a.owner)}'s details are private to ${esc(a.owner)}"`}>
         <div class="an"><span>${esc(a.name)}</span><span class="muted">${esc(a.owner==="Household"?"Joint":a.owner)} · ${esc(a.kind)}</span></div>
         <div class="ab money">${money(a.live)}</div>${spark(a.series,lowBad?"bad":"")}
         <div class="af"><span>In 30 days <b class="money${in30<0?" neg":""}">${money0(in30)}</b></span><span>Low <b class="money${lowBad?" neg":""}">${money0(a.low.amount)}</b>${a.low.date!==D.today?` ${dshort(a.low.date)}`:""}</span></div>
-        ${nx.length?`<div class="anx"><em class="anh">Coming up · next ${nx.length}</em>${nx.map(e=>`<span><i class="${e.amount>0?"in":"out"}"></i>${dshort(e.date)} · ${esc(e.label)} <b class="money">${e.amount>0?"+":"−"}${money0(Math.abs(e.amount))}</b></span>`).join("")}</div>`:own?`<div class="anx"><em class="anh">Coming up</em><span>Nothing expected in the next few weeks</span></div>`:`<div class="anx"><span>Details are private to ${esc(a.owner)}</span></div>`}</${own?"button":"div"}>`; }).join("")}</div></section>`;
+        ${coming}</${own?"button":"div"}>`; };
+      // a person's tab: their main account full width with the next 6, the rest (savings, stocks) centered underneath without a list
+      const lead=scope==="Household"?(one?list:[]):list.filter(isMainAcct).slice(0,1), rest=list.filter(a=>!lead.includes(a));
+      return (lead.length?`<div class="acctgrid one">${lead.map(a=>card(a,6)).join("")}</div>`:"")
+        +(rest.length?(lead.length||scope!=="Household"?`<div class="acctgrid rest">${rest.map(a=>card(a,0)).join("")}</div>`:`<div class="acctgrid">${rest.map(a=>card(a,4)).join("")}</div>`):""); })()}</section>`;
 }
 function bankViewHTML(){
   const all=bankSum().filter(canSeeAcct).filter(a=>scope==="Household"?inHouseholdTab(a):a.owner===scope);
