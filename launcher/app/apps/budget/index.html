@@ -1221,13 +1221,16 @@ function bankPanelHTML(){
       const box=(k,arr,sub)=>arr.length?`<div><div class="k">${k}</div><div class="v money">${money(sum(arr.map(a=>a.live)))}</div><div class="hint" style="margin:0">${sub} · 30 days: ${money0(sum(arr.map(at(30))))}</div></div>`:"";
       return `<div class="banktot">${box(mains.length>1?"Both checking accounts":"Main checking",mains,mains.map(a=>a.owner).join(" + "))}${box(joint.length>1?"Joint accounts":esc(joint[0]?joint[0].name:"Joint"),joint,j?`household bills come out of ${esc(j.name)}`:"joint")}</div>`; })():""}
     ${list.length?"":`<div class="empty">No accounts on this tab yet.</div>`}
+    ${list.filter(a=>canSeeAcct(a)&&a.low.amount<0).map(a=>{ const short=Math.ceil(-a.low.amount), first=a.series.findIndex(v=>v<0), d=new Date(D.today+"T12:00:00"); d.setDate(d.getDate()+Math.max(0,first));
+      const each=a.owner==="Household"&&D.people.length>1?Math.ceil(short/D.people.length):0;
+      return `<div class="insight warn" style="margin-bottom:10px"><div class="ic">${ICON.info}</div><div><div class="t">${esc(a.name)} runs short around ${MON[d.getMonth()]} ${d.getDate()}</div><div class="s">With the bills coming up it would reach ${money0(a.low.amount)} by ${dshort(a.low.date)}. Adding ${money0(short)} before then covers it${each?` (about ${money0(each)} each)`:""}.</div></div></div>`; }).join("")}
     <div class="acctgrid${one?" one":""}">${list.map(a=>{ const in30=at(30)(a), lowBad=a.low.amount<0, lowWarn=a.low.amount<100, own=canSeeAcct(a);
       const nx=own?a.ahead.slice(0,nShow):[];
       return `<${own?"button":"div"} class="acct ${lowBad?"bad":lowWarn?"warn":""} ${own?"":"ro"}" ${own?`data-acct-open="${esc(a.id)}"`:`title="${esc(a.owner)}'s details are private to ${esc(a.owner)}"`}>
         <div class="an"><span>${esc(a.name)}</span><span class="muted">${esc(a.owner==="Household"?"Joint":a.owner)} · ${esc(a.kind)}</span></div>
         <div class="ab money">${money(a.live)}</div>${spark(a.series,lowBad?"bad":"")}
-        <div class="af"><span>In 30 days <b class="money">${money0(in30)}</b></span><span>Low <b class="money${lowBad?" neg":""}">${money0(a.low.amount)}</b>${a.low.date!==D.today?` ${dshort(a.low.date)}`:""}</span></div>
-        ${nx.length?`<div class="anx"><em class="anh">Coming up</em>${nx.map(e=>`<span><i class="${e.amount>0?"in":"out"}"></i>${dshort(e.date)} · ${esc(e.label)} <b class="money">${e.amount>0?"+":"−"}${money0(Math.abs(e.amount))}</b></span>`).join("")}</div>`:own?`<div class="anx"><em class="anh">Coming up</em><span>Nothing expected in the next few weeks</span></div>`:`<div class="anx"><span>Details are private to ${esc(a.owner)}</span></div>`}</${own?"button":"div"}>`; }).join("")}</div></section>`;
+        <div class="af"><span>In 30 days <b class="money${in30<0?" neg":""}">${money0(in30)}</b></span><span>Low <b class="money${lowBad?" neg":""}">${money0(a.low.amount)}</b>${a.low.date!==D.today?` ${dshort(a.low.date)}`:""}</span></div>
+        ${nx.length?`<div class="anx"><em class="anh">Coming up · next ${nx.length}</em>${nx.map(e=>`<span><i class="${e.amount>0?"in":"out"}"></i>${dshort(e.date)} · ${esc(e.label)} <b class="money">${e.amount>0?"+":"−"}${money0(Math.abs(e.amount))}</b></span>`).join("")}</div>`:own?`<div class="anx"><em class="anh">Coming up</em><span>Nothing expected in the next few weeks</span></div>`:`<div class="anx"><span>Details are private to ${esc(a.owner)}</span></div>`}</${own?"button":"div"}>`; }).join("")}</div></section>`;
 }
 function bankViewHTML(){
   const all=bankSum().filter(canSeeAcct).filter(a=>scope==="Household"?inHouseholdTab(a):a.owner===scope);
