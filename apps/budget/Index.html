@@ -368,6 +368,17 @@ label.cb input{width:20px;height:20px;accent-color:var(--accent);margin:0}
 .acct .anx i{width:6px;height:6px;border-radius:50%;flex:none} .acct .anx i.in{background:var(--good)} .acct .anx i.out{background:var(--bad)}
 .acct .af{flex-wrap:wrap;row-gap:2px} .acct .af span{white-space:nowrap}
 .acct.ro{cursor:default} .acct.ro:hover{border-color:var(--line)}
+.phr{display:flex;gap:16px;align-items:baseline}
+.acct .anh{font-style:normal;font-size:.7rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.acct .af b.neg{color:var(--bad)}
+.acctgrid.one{grid-template-columns:minmax(0,1fr)}
+@media (min-width:701px){
+  .acctgrid.one .acct{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:28px;row-gap:6px;padding:16px 20px;align-content:start}
+  .acctgrid.one .acct>*{grid-column:1}
+  .acctgrid.one .acct .ab{font-size:1.9rem}
+  .acctgrid.one .acct .aspark{height:52px}
+  .acctgrid.one .acct .anx{grid-column:2;grid-row:1 / span 4;border-top:0;border-left:1px solid var(--line);padding:0 0 0 24px;gap:7px;font-size:.86rem;align-self:stretch}
+}
 .acct.add{align-items:center;justify-content:center;border-style:dashed;color:var(--muted);font-weight:600;min-height:90px}
 .banktot{display:flex;gap:24px;margin-bottom:12px;flex-wrap:wrap} .banktot .k{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600} .banktot .v{font-size:1.6rem;font-weight:600} .banktot .v.down{color:var(--warn)}
 .ledger{display:flex;flex-direction:column;margin-top:10px;font-size:.88rem}
@@ -653,7 +664,7 @@ const Bank = (() => {
 const privPay=()=>scope!=="Household"&&scope!==me();
 /* Household tab: joint accounts + each person's main checking (where their pay lands). Savings and other personal accounts: only on the owner's own tab. */
 const isMainAcct=a=>a.owner!=="Household"&&(Bank.payAcct(D,a.owner)||{}).id===a.id;
-const inHouseholdTab=a=>a.owner==="Household"||isMainAcct(a);
+const inHouseholdTab=a=>a.owner==="Household";     // personal accounts live on each person's own tab
 const canSeeAcct=a=>a.owner==="Household"||a.owner===me();     // can open its details (others' main checking shows a balance only)
 let _bank=null,_bankD=null;
 const bankSum=()=>{ if(_bankD!==D){ _bankD=D; try{ _bank=Bank.summary(D,{occurrences,days:45}); }catch(e){ console.error(e); _bank=[]; } } return _bank; };
@@ -1203,18 +1214,19 @@ function bankPanelHTML(){
   const list=vis;
   if(!all.length) return `<section class="panel bankp"><div class="ph"><h3>Bank accounts</h3></div><div class="insight info"><div class="ic">${ICON.info}</div><div><div class="t">Add your bank accounts</div><div class="s">Type each balance once. It then goes up with pay and down with bills, autopay, loan payments and spending, and shows where it's headed.</div></div></div><div style="margin-top:10px"><button class="btn primary sm" data-add="acct">Add an account</button></div></section>`;
   const at=i=>a=>a.series[Math.min(i,a.series.length-1)], total=sum(list.map(a=>a.live)), total30=sum(list.map(at(30)));
-  return `<section class="panel bankp"><div class="ph"><h3>Bank accounts</h3><button class="link" data-go="bank">Details</button></div>
-    ${scope==="Household"?(()=>{ const mains=list.filter(isMainAcct), joint=list.filter(a=>a.owner==="Household"), j=Bank.jointAcct(D);
+  const one=list.length<=1, nShow=one?6:4;
+  return `<section class="panel bankp"><div class="ph"><h3>Bank accounts</h3><span class="phr"><button class="link" data-add="acct">+ Add account</button><button class="link" data-go="bank">Details</button></span></div>
+    ${scope==="Household"&&list.length>1?(()=>{ const mains=list.filter(isMainAcct), joint=list.filter(a=>a.owner==="Household"), j=Bank.jointAcct(D);
       const box=(k,arr,sub)=>arr.length?`<div><div class="k">${k}</div><div class="v money">${money(sum(arr.map(a=>a.live)))}</div><div class="hint" style="margin:0">${sub} · 30 days: ${money0(sum(arr.map(at(30))))}</div></div>`:"";
       return `<div class="banktot">${box(mains.length>1?"Both checking accounts":"Main checking",mains,mains.map(a=>a.owner).join(" + "))}${box(joint.length>1?"Joint accounts":esc(joint[0]?joint[0].name:"Joint"),joint,j?`household bills come out of ${esc(j.name)}`:"joint")}</div>`; })():""}
-    <div class="acctgrid">${list.map(a=>{ const in30=at(30)(a), lowBad=a.low.amount<0, lowWarn=a.low.amount<100, own=canSeeAcct(a);
-      const nx=own?a.ahead.slice(0,2):[];
+    ${list.length?"":`<div class="empty">No accounts on this tab yet.</div>`}
+    <div class="acctgrid${one?" one":""}">${list.map(a=>{ const in30=at(30)(a), lowBad=a.low.amount<0, lowWarn=a.low.amount<100, own=canSeeAcct(a);
+      const nx=own?a.ahead.slice(0,nShow):[];
       return `<${own?"button":"div"} class="acct ${lowBad?"bad":lowWarn?"warn":""} ${own?"":"ro"}" ${own?`data-acct-open="${esc(a.id)}"`:`title="${esc(a.owner)}'s details are private to ${esc(a.owner)}"`}>
         <div class="an"><span>${esc(a.name)}</span><span class="muted">${esc(a.owner==="Household"?"Joint":a.owner)} · ${esc(a.kind)}</span></div>
         <div class="ab money">${money(a.live)}</div>${spark(a.series,lowBad?"bad":"")}
-        <div class="af"><span>In 30 days <b class="money">${money0(in30)}</b></span><span>Low <b class="money">${money0(a.low.amount)}</b>${a.low.date!==D.today?` ${dshort(a.low.date)}`:""}</span></div>
-        ${nx.length?`<div class="anx">${nx.map(e=>`<span><i class="${e.amount>0?"in":"out"}"></i>${dshort(e.date)} · ${esc(e.label)} <b class="money">${e.amount>0?"+":"−"}${money0(Math.abs(e.amount))}</b></span>`).join("")}</div>`:own?"":`<div class="anx"><span>Details are private to ${esc(a.owner)}</span></div>`}</${own?"button":"div"}>`; }).join("")}
-      <button class="acct add" data-add="acct"><span>+ Add account</span></button></div></section>`;
+        <div class="af"><span>In 30 days <b class="money">${money0(in30)}</b></span><span>Low <b class="money${lowBad?" neg":""}">${money0(a.low.amount)}</b>${a.low.date!==D.today?` ${dshort(a.low.date)}`:""}</span></div>
+        ${nx.length?`<div class="anx"><em class="anh">Coming up</em>${nx.map(e=>`<span><i class="${e.amount>0?"in":"out"}"></i>${dshort(e.date)} · ${esc(e.label)} <b class="money">${e.amount>0?"+":"−"}${money0(Math.abs(e.amount))}</b></span>`).join("")}</div>`:own?`<div class="anx"><em class="anh">Coming up</em><span>Nothing expected in the next few weeks</span></div>`:`<div class="anx"><span>Details are private to ${esc(a.owner)}</span></div>`}</${own?"button":"div"}>`; }).join("")}</div></section>`;
 }
 function bankViewHTML(){
   const all=bankSum().filter(canSeeAcct).filter(a=>scope==="Household"?inHouseholdTab(a):a.owner===scope);
