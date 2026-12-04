@@ -42,6 +42,7 @@ const TABS = {
   BillPaid:        ['Bill Id', 'Due Date', 'Paid Date', 'Person', 'Amount', 'How'],
   Loans:           ['Id', 'Person', 'Name', 'Kind', 'Lender', 'Original', 'Balance', 'As Of Date', 'APR', 'Payment', 'Due Day', 'Start Date'],
   LoanPayments:    ['Loan Id', 'Date', 'Person', 'Amount', 'Note'],
+  Transfers:       ['Date', 'Person', 'From Account', 'To Account', 'Amount', 'Note'],
   Accounts:        ['Id', 'Name', 'Kind', 'Owner', 'Balance', 'As Of Date', 'Gets Pay', 'Per Paycheck', 'From Person', 'Per Purchase', 'Purchase Person', 'Pays Loans', 'Created', 'From Checking']
 };
 const HOUSEHOLD = 'Household';
@@ -51,7 +52,7 @@ const LOCK_MINUTES = 15;      // …per this many minutes, for everyone
 
 /* ================= web app ================= */
 
-const APP_VERSION = '2026.11.17b';   // shown at the bottom of the app. Code.gs and Index.html should match.
+const APP_VERSION = '2026.12.04';   // shown at the bottom of the app. Code.gs and Index.html should match.
 
 function appName_() {
   const pr = PropertiesService.getScriptProperties();
@@ -85,7 +86,7 @@ function summaryJson_(p) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
-const RPC = { addAccount, unlock, getAll, addTransaction, addPay, setBudget, setCategoryBudget, addCard, addGoal, addGoalMove, addBill, markBillPaid, addLoan, addLoanPayment, updateRow, deleteRow, setAppName, rememberDevice };   // shorthand: each name is the app's own function
+const RPC = { addTransfer, addAccount, unlock, getAll, addTransaction, addPay, setBudget, setCategoryBudget, addCard, addGoal, addGoalMove, addBill, markBillPaid, addLoan, addLoanPayment, updateRow, deleteRow, setAppName, rememberDevice };   // shorthand: each name is the app's own function
 
 /* Launcher sign-in: POST {api:'connect', pin, person}. Checks the PIN (same lockout as the app) and returns
    that person's personal-link code, so the launcher never has to show or ask for a personal link. */
@@ -318,6 +319,21 @@ function cleanAccount_(a) {
     'Pays Loans': (Array.isArray(a.paysLoans) ? a.paysLoans : []).map(String).filter(Boolean).join(',')
   };
 }
+/* Money moved between accounts (or in from / out to somewhere outside, like cash or another bank). Not spending.
+   t = {date, person, from, to, amount, note}; from/to are account ids, '' = outside */
+function cleanTransfer_(t) {
+  t = t || {};
+  const from = paidFrom_(t.from), to = paidFrom_(t.to);
+  if (!from && !to) throw new Error('Pick the account the money came from or went to.');
+  if (from && from === to) throw new Error('Pick two different accounts.');
+  return { 'Date': "'" + date_(t.date || today_()), 'Person': oneOf_(t.person, PEOPLE, 'person'), 'From Account': from, 'To Account': to,
+           'Amount': positive_(t.amount, 'Amount'), 'Note': String(t.note || '').trim().slice(0, 200) };
+}
+function addTransfer(pin, t) {
+  auth_(pin);
+  const r = cleanTransfer_(t);
+  return withLock_(() => { appendRow_('Transfers', r); return loadAll_(); });
+}
 function addAccount(pin, a) {
   auth_(pin);
   const r = cleanAccount_(a);
@@ -515,6 +531,7 @@ function updateRow(pin, tabName, row, fp, obj) {
     else if (tabName === 'Bills') cells = cleanBill_(obj);
     else if (tabName === 'Loans') cells = cleanLoan_(obj);
     else if (tabName === 'Accounts') cells = cleanAccount_(obj);
+    else if (tabName === 'Transfers') cells = cleanTransfer_(obj);
     else throw new Error('That kind of entry can\'t be edited here.');
     setCells_(tabName, r._row, cells);
     return loadAll_();
@@ -583,6 +600,7 @@ function loadAll_() {
     loans: readTab_('Loans').map(r => pack(r, { id: r.Id, person: r.Person, name: r.Name, kind: r.Kind, lender: r.Lender, original: num_(r.Original),
       balance: num_(r.Balance), asOf: r['As Of Date'], apr: num_(r.APR), payment: num_(r.Payment), dueDay: num_(r['Due Day']), start: r['Start Date'] })),
     loanPayments: readTab_('LoanPayments').map(r => pack(r, { loanId: r['Loan Id'], date: r.Date, person: r.Person, amount: num_(r.Amount), note: r.Note })),
+    transfers: readTab_('Transfers').map(r => pack(r, { date: r.Date, person: r.Person, from: r['From Account'] || '', to: r['To Account'] || '', amount: num_(r.Amount), note: r.Note || '' })),
     accounts: readTab_('Accounts').map(r => pack(r, { id: r.Id, name: r.Name, kind: r.Kind, owner: r.Owner, base: num_(r.Balance), asOf: r['As Of Date'],
       getsPay: truthy_(r['Gets Pay']), perPaycheck: num_(r['Per Paycheck']), fromPerson: r['From Person'], perPurchase: num_(r['Per Purchase']),
       purchasePerson: r['Purchase Person'], paysLoans: String(r['Pays Loans'] || '').split(',').filter(Boolean), fromChecking: truthy_(r['From Checking']) }))

@@ -252,6 +252,10 @@
       });
       (D.billPaid || []).forEach(p => { const b = bills[p.billId]; if (b) push(billAcct(D, b, p.person), p.date, -p.amount, b.name + (/auto/i.test(p.how || "") ? " (autopay)" : ""), "bill"); });
       (D.loanPayments || []).forEach(p => { const l = loans[p.loanId]; if (l) push(loanAcct(D, l), p.date, -p.amount, l.name + " payment", "loan"); });
+      // transfers between accounts (or from / to outside): not spending, just moves
+      (D.transfers || []).forEach(t => { const f = accts(D).find(x => x.id === t.from), to = accts(D).find(x => x.id === t.to), note = t.note ? " · " + t.note : "";
+        if (f) { push(f, t.date, -t.amount, (to ? "Transfer to " + to.name : "Moved out") + note, "xfer"); ev[ev.length - 1].ref = t; }
+        if (to) { push(to, t.date, t.amount, (f ? "Transfer from " + f.name : "Deposit") + note, "xfer"); ev[ev.length - 1].ref = t; } });
       return ev;
     }
   
