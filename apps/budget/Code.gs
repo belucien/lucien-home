@@ -52,7 +52,7 @@ const LOCK_MINUTES = 15;      // …per this many minutes, for everyone
 
 /* ================= web app ================= */
 
-const APP_VERSION = '2026.12.04b';   // shown at the bottom of the app. Code.gs and Index.html should match.
+const APP_VERSION = '2026.12.04c';   // shown at the bottom of the app. Code.gs and Index.html should match.
 
 function appName_() {
   const pr = PropertiesService.getScriptProperties();
@@ -385,6 +385,9 @@ function markBillPaid(pin, p) {
 function payBill_(bill, due, date, amount, person, log, method, how) {
   appendRow_('BillPaid', { 'Bill Id': bill.Id, 'Due Date': "'" + due, 'Paid Date': date, 'Person': person, 'Amount': amount, 'How': how || '' });
   if (!log) return;
+  // A household bill paid out of a joint account (e.g. Family) is that account's spending, not yours:
+  // what you each moved into the joint account already counted as your spending, so nothing is logged here.
+  if (bill.Owner === HOUSEHOLD && bill.Category !== 'Credit Card' && jointPays_()) return;
   const pay = PAYMENT_METHODS.indexOf(method) >= 0 ? method : (bill.Method || PAYMENT_METHODS[0]);
   let who = bill.Owner === HOUSEHOLD ? person : bill.Owner;
   if (bill.Category === 'Credit Card') {   // a card payment belongs to the card's owner, so it lowers that card's balance
@@ -407,6 +410,7 @@ function payBill_(bill, due, date, amount, person, log, method, how) {
   appendRow_('Transactions', txnRow_(t));
 }
 const truthy_ = v => v === true || String(v).toUpperCase() === 'TRUE';
+const jointPays_ = () => readTab_('Accounts').some(a => a.Owner === HOUSEHOLD && a.Kind !== 'Stocks');
 
 /* Autopay: on (or after) its due date an autopay bill records itself as paid and logs the spending,
    split between you when Split is on. Runs whenever anyone opens the app; never repeats a payment.

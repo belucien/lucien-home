@@ -435,7 +435,7 @@ label.cb input{width:20px;height:20px;accent-color:var(--accent);margin:0}
 <div id="tip" hidden></div>
 
 <script>
-const CLIENT_VERSION="2026.12.04b";
+const CLIENT_VERSION="2026.12.04c";
 function showAppName(full){ document.querySelectorAll(".appname").forEach(e=>e.textContent=full); document.title=full; }
 if(/__APP_NAME__/.test(document.querySelector(".appname").textContent)) showAppName("Family Budget Log "+new Date().getFullYear());
 document.getElementById("lockVer").textContent="Version "+CLIENT_VERSION;
@@ -1525,8 +1525,8 @@ function renderSheet(){
     v.amount??=x.full??x.amount; v.date??=D.today; v.person??=(scope!=="Household"&&D.people.includes(scope)?scope:me()); v.log??=true; v.method??=(x.type==="bill"&&x.rec.method)||"Bank Account";
     body=`${amtBig(v.amount,"Amount paid")}<div class="grid2">${fInp("date","Paid on","date",v.date)}${fSel("person","Paid by",D.people,v.person)}
       ${x.card?"":fSel("method","Paid with",D.paymentMethods,v.method,"full")}</div>
-      <label class="cb"><input type="checkbox" data-k="log" ${v.log?"checked":""}> ${x.card?"Also log it as a payment on the card":x.loan?`Also log it as spending (${x.rec.kind==="Car"?"Vehicle › Car Payment":"Other"})`:"Also log it as spending"}</label>
-      <p class="hint">Due ${esc(dayLabel(x.due))}. ${x.loan?"The payment also lowers the loan balance.":x.split?`This marks the whole household bill paid. The spending is logged as ${D.people.map(p=>`${esc(p)} ${money(Math.round((+v.amount||0)/D.people.length*100)/100)}`).join(" and ")}.`:""}</p>`;
+      ${x.type==="bill"&&!x.card&&x.rec.owner==="Household"&&Bank.jointAcct(D)?`<p class="hint">Paid out of ${esc(Bank.jointAcct(D).name)}: it lowers that balance but isn't logged as anyone's spending, since your transfers into ${esc(Bank.jointAcct(D).name)} already counted.</p>`:`<label class="cb"><input type="checkbox" data-k="log" ${v.log?"checked":""}> ${x.card?"Also log it as a payment on the card":x.loan?`Also log it as spending (${x.rec.kind==="Car"?"Vehicle › Car Payment":"Other"})`:"Also log it as spending"}</label>`}
+      <p class="hint">Due ${esc(dayLabel(x.due))}. ${x.loan?"The payment also lowers the loan balance.":x.split&&!Bank.jointAcct(D)?`This marks the whole household bill paid. The spending is logged as ${D.people.map(p=>`${esc(p)} ${money(Math.round((+v.amount||0)/D.people.length*100)/100)}`).join(" and ")}.`:""}</p>`;
   }
   if(k==="loan"){
     v.person??=defPerson(); v.kind??="Car"; v.asOf??=D.today; v.dueDay??=15;
