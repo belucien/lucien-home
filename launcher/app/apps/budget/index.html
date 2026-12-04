@@ -436,7 +436,7 @@ label.cb input{width:20px;height:20px;accent-color:var(--accent);margin:0}
 <div id="tip" hidden></div>
 
 <script>
-const CLIENT_VERSION="2026.12.04";
+const CLIENT_VERSION="2026.12.04b";
 function showAppName(full){ document.querySelectorAll(".appname").forEach(e=>e.textContent=full); document.title=full; }
 if(/__APP_NAME__/.test(document.querySelector(".appname").textContent)) showAppName("Family Budget Log "+new Date().getFullYear());
 document.getElementById("lockVer").textContent="Version "+CLIENT_VERSION;
@@ -607,6 +607,8 @@ const Bank = (() => {
       if (card && t.amount < 0) { push(a, t.date, t.amount, (t.sub || "Card") + " payment", "card"); return; }
       if (!card && t.type === "Income") { if (!salaryKeys.has(payKey(t))) push(a, t.date, t.amount, t.desc, "pay"); return; }   // same pay logged under Pay too: count once
       if (!card) push(a, t.date, -t.amount, t.desc + (payer ? ` (${t.person}'s share)` : ""), "spend");
+      const into = !card && t.paidTo && accts(D).find(x => x.id === t.paidTo);   // a transfer: spending from one account, landing in another
+      if (into && into.id !== (a && a.id)) { push(into, t.date, t.amount, t.desc + " (from " + (a ? a.name : t.person) + ")", "xfer"); ev[ev.length - 1].ref = t; if (ev.length > 1 && ev[ev.length - 2].acct === (a && a.id)) ev[ev.length - 2].ref = t; }
       if (t.amount > 0 && !payer) perBuy(t.person, t.date);           // card charges count as purchases too; a split purchase counts once
     });
     (D.billPaid || []).forEach(p => { const b = bills[p.billId]; if (b) push(billAcct(D, b, p.person), p.date, -p.amount, b.name + (/auto/i.test(p.how || "") ? " (autopay)" : ""), "bill"); });
@@ -1252,7 +1254,7 @@ function bankViewHTML(){
     Viz.xy(el,lab,[{name:a.name,color:cssv("--s1"),data:a.series.map(v=>Math.max(0,v))}],{kind:"line"}); });
   let run=a.live; const ahead=a.ahead.map(e=>{ run=r2(run+e.amount); return {e,run}; });
   const rules=acctRule(a), rec=a.recent.filter(e=>e.date>=a.asOf);
-  const row=(e,b)=>`<div class="lrow ${e.expected?"exp":""}${e.ref&&e.ref.row?" xrow":""}" ${e.ref&&e.ref.row?`data-edit-xfer="${e.ref.row}" role="button" tabindex="0" title="Edit this transfer"`:""}><span class="ld">${dshort(e.date)}</span><span class="ll">${esc(e.label)}</span><span class="la money ${e.amount>0?"in":"out"}">${e.amount>0?"+":"−"}${money(Math.abs(e.amount))}</span><span class="lb money ${b!=null&&b<0?"neg":""}">${b==null?"":money0(b)}</span></div>`;
+  const row=(e,b)=>`<div class="lrow ${e.expected?"exp":""}${e.ref&&e.ref.row?" xrow":""}" ${e.ref&&e.ref.row?(e.ref.category?`data-edit-txn="${e.ref.row}"`:`data-edit-xfer="${e.ref.row}"`)+` role="button" tabindex="0" title="Edit this transfer"`:""}><span class="ld">${dshort(e.date)}</span><span class="ll">${esc(e.label)}</span><span class="la money ${e.amount>0?"in":"out"}">${e.amount>0?"+":"−"}${money(Math.abs(e.amount))}</span><span class="lb money ${b!=null&&b<0?"neg":""}">${b==null?"":money0(b)}</span></div>`;
   return `<div class="seg wrap" role="group" aria-label="Account" style="margin-bottom:12px">${all.map(x=>`<button data-acct-open="${esc(x.id)}" aria-pressed="${x.id===a.id}">${esc(x.name)}</button>`).join("")}<button data-add="acct">+ Add</button></div>
   <section class="panel"><div class="ph"><h3>${esc(a.name)}</h3><span class="muted">${esc(a.owner==="Household"?"Joint":a.owner)} · ${esc(a.kind)}</span></div>
     <div class="stats"><div class="stat"><div class="k">Balance now</div><div class="v">${money(a.live)}</div><div class="d">balance set ${dshort(a.asOf)}, moved by everything since</div></div>
@@ -1476,19 +1478,20 @@ function renderSheet(){
       ${t>0&&v.targetDate&&t>sv?(()=>{const mo=Math.max(1,daysBetween(D.today,v.targetDate)/30.44);return `<p class="hint">That's about <b class="money">${money0((t-sv)/mo)}</b> a month, or <b class="money">${money0((t-sv)/mo*12/26)}</b> a paycheck if paid every two weeks.</p>`;})():""}`;
   }
   if(k==="xfer"){
-    title=ed?"Edit transfer":(S.kind==="xfer"&&!ed?"Add":title);
-    const mine=D.accounts.filter(a=>a.owner==="Household"||a.owner===me());
-    if(!mine.length){ body=`<div class="insight info"><div class="ic">${ICON.info}</div><div><div class="t">No bank accounts yet</div><div class="s">Add your accounts on Home › Bank accounts, then move money between them here.</div></div></div>`; canSave=false; }
-    else { v.date??=D.today; v.person??=me(); v.note??="";
-      if(v.from===undefined&&v.to===undefined){ const main=Bank.payAcct(D,me()), j=Bank.jointAcct(D); v.from=main?main.id:""; v.to=j&&j.id!==v.from?j.id:""; }
-      v.from??=""; v.to??="";
-      const opts=[["","Outside (cash, another bank, a person)"],...mine.map(a=>[a.id,a.owner==="Household"?`${a.name} (joint)`:a.name])];
-      const nm=id=>id?(D.accounts.find(a=>a.id===id)||{}).name||"account":"outside";
+    title=ed?"Edit transfer":"Add";
+    const mine=D.accounts.filter(a=>a.kind!=="Stocks"&&(a.owner==="Household"||a.owner===me()));
+    if(mine.length<2){ body=`<div class="insight info"><div class="ic">${ICON.info}</div><div><div class="t">Add your bank accounts first</div><div class="s">Add them on Home › Bank accounts, then move money between them here.</div></div></div>`; canSave=false; }
+    else { v.date??=D.today; v.person??=me(); v.cat??="Living Expenses"; v.sub??="Utilities";
+      if(!v.from){ const main=Bank.payAcct(D,v.person); v.from=main?main.id:mine[0].id; }
+      if(!v.to||v.to===v.from){ const j=Bank.jointAcct(D); v.to=j&&j.id!==v.from?j.id:(mine.find(a=>a.id!==v.from)||{}).id; }
+      const nm=id=>(D.accounts.find(a=>a.id===id)||{}).name||"account", opt=a=>[a.id,a.owner==="Household"?`${a.name} (joint)`:a.name];
+      const auto=/^Transfer to /.test(v.desc||"")||!v.desc; if(auto) v.desc=`Transfer to ${nm(v.to)}`;
       body=`${amtBig(v.amount,"Amount")}
-        <div class="grid2">${fSel("from","From",opts,v.from)}${fSel("to","To",opts,v.to)}
-        ${fInp("date","Date","date",v.date)}${fSel("person","Who moved it",D.people,v.person)}
-        ${fInp("note","Note (optional)","text",v.note,`maxlength="200" placeholder="e.g. Topping up for rent"`,"full")}</div>
-        <p class="hint">${v.from&&v.to&&v.from===v.to?"Pick two different accounts.":`Moves money from <b>${esc(nm(v.from))}</b> to <b>${esc(nm(v.to))}</b>. It isn't counted as spending, so budgets don't change. Use "Outside" for cash or money coming in from (or going out to) another bank.`}</p>`; }
+        <div class="grid2">${fSel("from","From",mine.map(opt),v.from)}${fSel("to","To",mine.filter(a=>a.id!==v.from).map(opt),v.to)}
+        ${fInp("desc","Description","text",v.desc,`maxlength="200"`,"full")}
+        ${fSel("cat","Main category",D.categories,v.cat)}${fSel("sub","Sub-category",D.subCategories,v.sub)}
+        ${fInp("date","Date","date",v.date)}${fSel("person","Who moved it",D.people,v.person)}</div>
+        <p class="hint">Moves money from <b>${esc(nm(v.from))}</b> to <b>${esc(nm(v.to))}</b> and counts as ${esc(v.person)}'s spending, like any other purchase (budgets and per-purchase savings moves included).</p>`; }
   }
   if(k==="goalmove"){
     const gs=goalsInScope().length?goalsInScope():D.goals.filter(g=>!g.archived);
@@ -1627,7 +1630,7 @@ $("#sheet").addEventListener("click",async e=>{
   if(ds.setbal){ const [what,ref]=ds.setbal.split(":"); openSheet("balance",{vals:{what,ref,mode:"set"}}); return; }
   if(ds.del){ S.confirmDel=true; return rerender(); }
   if(ds.nodel){ S.confirmDel=false; return rerender(); }
-  if(ds.yesdel){ b.disabled=true; const tab={txn:"Transactions",cc:"Transactions",pay:"Salaries",card:"CreditCards",goal:"Goals",bill:"Bills",loan:"Loans",acct:"Accounts",xfer:"Transfers"}[S.kind];
+  if(ds.yesdel){ b.disabled=true; const tab={txn:"Transactions",cc:"Transactions",pay:"Salaries",card:"CreditCards",goal:"Goals",bill:"Bills",loan:"Loans",acct:"Accounts",xfer:"Transactions"}[S.kind];
     const r=await write("deleteRow",tab,S.rec.row,S.rec.fp); if(r.ok){ closeSheet(); toast("Deleted"); } else if(S){ S.err=r.msg; S.confirmDel=false; renderSheet(); } return; }
   if(ds.stopcb){ b.disabled=true; grab(); const cat=S.vals.category; const r=await write("setCategoryBudget",{person:S.vals.owner,month:curK(),category:cat,budget:0}); if(r.ok){closeSheet();toast(`Stopped budgeting ${cat}`);} else if(S){S.err=r.msg;renderSheet();} return; }
   if(ds.repeatToday){ grab(); const vals=Object.assign({},S.vals,{date:D.today}); openSheet(S.kind,{vals}); toast("Copied. Check it and tap Save"); return; }
@@ -1641,7 +1644,7 @@ $("#sheet").addEventListener("input",e=>{ if(!S) return; const k=e.target.datase
 $("#sheet").addEventListener("change",e=>{ if(!S) return;
   if(e.target.dataset.loanpick){ const id=e.target.dataset.loanpick, L=S.vals.paysLoans||(S.vals.paysLoans=[]); if(e.target.checked){ if(!L.includes(id)) L.push(id); } else S.vals.paysLoans=L.filter(x=>x!==id); return; }
   const k=e.target.dataset.k; if(!k) return; grab();
-  if(S.kind==="xfer"&&(k==="from"||k==="to")) return rerender();
+  if(S.kind==="xfer"&&(k==="from"||k==="to"||k==="person")) return rerender();
   if(k==="desc" && S.kind==="txn" && S.mode==="add"){ const d=String(S.vals.desc).trim().toLowerCase(); const hit=D.transactions.filter(t=>t.category!=="Credit Card"&&String(t.desc).toLowerCase()===d).sort((a,b)=>b.date.localeCompare(a.date))[0];
     if(hit){ Object.assign(S.vals,{cat:hit.category,sub:hit.sub,method:hit.method,type:hit.type}); if(!S.vals.amount) S.vals.amount=hit.amount; rerender(); } return; }
   if(["person","split","autopay","owner","cat","sub","date","type","category","owner","month","goalId","targetDate","card","freq","method"].includes(k)) rerender();
@@ -1700,9 +1703,9 @@ $("#sheet").addEventListener("submit",async e=>{
         const off=Bank.todayMoves(Object.assign({},D,{accounts:D.accounts.concat([tmp])}),tmp);
         fn="addAccount"; args=[Object.assign(o,{balance:r2(r2(v.amount)-off),asOf:D.today})]; msg=`${o.name} added`; } }
     if(k==="appname"){ const nm=String(v.name||"").replace(/\s+/g," ").trim(); need(nm,"Type a name for the app."); fn="setAppName"; args=[{name:nm,addYear:!!v.addYear}]; msg="App renamed"; }
-    if(k==="xfer"){ need(amt>0,"Enter an amount."); need(v.from||v.to,"Pick an account for From or To."); need(v.from!==v.to,"Pick two different accounts.");
-      const t={date:v.date,person:v.person,from:v.from||"",to:v.to||"",amount:amt,note:v.note||""};
-      if(S.mode==="edit"){ fn="updateRow"; args=["Transfers",S.rec.row,S.rec.fp,t]; } else { fn="addTransfer"; args=[t]; }
+    if(k==="xfer"){ need(amt>0,"Enter an amount."); need(v.from&&v.to&&v.from!==v.to,"Pick two different accounts."); need((v.desc||"").trim(),"Add a description.");
+      const t={person:v.person,date:v.date,amount:amt,category:v.cat,sub:v.sub,method:"Bank Account",desc:v.desc.trim(),type:"Expense",paidFrom:v.from,paidTo:v.to};
+      if(S.mode==="edit"){ fn="updateRow"; args=["Transactions",S.rec.row,S.rec.fp,t]; } else { fn="addTransaction"; args=[t]; }
       msg=`${money(amt)} moved`; }
     if(k==="goalmove"){ need(amt>0,"Enter an amount."); fn="addGoalMove"; args=[{goalId:v.goalId,date:v.date,person:v.person,amount:v.dir==="Withdraw"?-amt:amt,note:v.note||""}]; msg=v.dir==="Withdraw"?"Withdrawal saved":"Added to goal"; }
   }catch(err){ S.err=err.message; rerender(); return; }
@@ -1721,11 +1724,11 @@ $("#sheet").addEventListener("submit",async e=>{
 /* ======================================================================
    EVENTS (page)
    ====================================================================== */
-const openTxn=t=>{ if(t.category==="Credit Card") openSheet("cc",{rec:t,vals:{person:t.person,dir:t.amount<0?"Payment":"Charge",amount:Math.abs(t.amount),card:t.sub,date:t.date,desc:t.desc,paidFrom:t.paidFrom||""}});
+const openTxn=t=>{ if(t.paidTo&&t.category!=="Credit Card"){ openSheet("xfer",{rec:t,vals:{from:t.paidFrom||(Bank.payAcct(D,t.person)||{}).id,to:t.paidTo,amount:t.amount,desc:t.desc,cat:t.category,sub:t.sub,date:t.date,person:t.person}}); return; } if(t.category==="Credit Card") openSheet("cc",{rec:t,vals:{person:t.person,dir:t.amount<0?"Payment":"Charge",amount:Math.abs(t.amount),card:t.sub,date:t.date,desc:t.desc,paidFrom:t.paidFrom||""}});
   else openSheet("txn",{rec:t,vals:{person:t.person,type:t.type,amount:t.amount,desc:t.desc,cat:t.category,sub:t.sub,method:t.method,date:t.date,paidFrom:t.paidFrom||""}}); };
 document.addEventListener("click",async e=>{
   if(e.target.closest("#sheet")) return;
-  const b=e.target.closest("button,[data-edit-cb],[data-edit-xfer]"); if(!b) return;
+  const b=e.target.closest("button,[data-edit-cb],[data-edit-xfer],[data-edit-txn]"); if(!b) return;
   const ds=b.dataset;
   if(ds.go){ view=ds.go; store.set("ff_view",view); render(); scrollTo(0,0); return; }
   if(ds.scope){ scope=ds.scope; store.set("ff_scope",scope); ui.sim=null; ui.act.sub=""; ui.act.cat=""; render(); return; }

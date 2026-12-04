@@ -31,7 +31,7 @@ const FREQUENCIES = ['Weekly', 'Biweekly', 'Monthly', 'Bi-monthly', 'Quarterly',
 
 /* Tabs and their columns. The first four are the PC app's, in its order. */
 const TABS = {
-  Transactions:    ['Person', 'Date', 'Amount', 'Category', 'Sub-category', 'Payment Method', 'Description', 'Type', 'Paid From'],
+  Transactions:    ['Person', 'Date', 'Amount', 'Category', 'Sub-category', 'Payment Method', 'Description', 'Type', 'Paid From', 'Paid To'],
   Salaries:        ['Person', 'Date', 'Amount', 'Frequency', 'Source', 'Type'],
   Budgets:         ['Person', 'Date', 'Budget'],
   CreditCards:     ['Person', 'Date', 'Card Name', 'Credit Limit', 'APR', 'Current Balance', 'Monthly Payment'],
@@ -52,7 +52,7 @@ const LOCK_MINUTES = 15;      // …per this many minutes, for everyone
 
 /* ================= web app ================= */
 
-const APP_VERSION = '2026.12.04';   // shown at the bottom of the app. Code.gs and Index.html should match.
+const APP_VERSION = '2026.12.04b';   // shown at the bottom of the app. Code.gs and Index.html should match.
 
 function appName_() {
   const pr = PropertiesService.getScriptProperties();
@@ -579,7 +579,7 @@ function loadAll_() {
     paymentMethods: PAYMENT_METHODS, payTypes: PAY_TYPES, frequencies: FREQUENCIES, billFreqs: BILL_FREQS, loanKinds: LOAN_KINDS,
     today: today_(),
     transactions: readTab_('Transactions').map(r => pack(r, { person: r.Person, date: r.Date, amount: num_(r.Amount),
-      category: r.Category, sub: r['Sub-category'], method: r['Payment Method'], desc: r.Description, type: r.Type, paidFrom: r['Paid From'] || '' })),
+      category: r.Category, sub: r['Sub-category'], method: r['Payment Method'], desc: r.Description, type: r.Type, paidFrom: r['Paid From'] || '', paidTo: r['Paid To'] || '' })),
     salaries: readTab_('Salaries').map(r => pack(r, { person: r.Person, date: r.Date, amount: num_(r.Amount),
       frequency: r.Frequency, source: r.Source, type: r.Type })),
     budgets: readTab_('Budgets').map(r => pack(r, { person: r.Person, date: r.Date, budget: num_(r.Budget) })),
@@ -690,7 +690,7 @@ function isDupTxn_(rows, t) {
 
 function txnRow_(t) {
   return { 'Person': t.person, 'Date': t.date, 'Amount': t.amount, 'Category': t.category,
-           'Sub-category': t.sub, 'Payment Method': t.method, 'Description': t.desc, 'Type': t.type, 'Paid From': t.paidFrom || '' };
+           'Sub-category': t.sub, 'Payment Method': t.method, 'Description': t.desc, 'Type': t.type, 'Paid From': t.paidFrom || '', 'Paid To': t.paidTo || '' };
 }
 
 /* Optional bank account a transaction came out of (blank = the person's main checking) */
@@ -701,7 +701,7 @@ function paidFrom_(id) {
 }
 function cleanTxn_(t) {
   t = t || {};
-  const person = oneOf_(t.person, PEOPLE, 'person'), paidFrom = paidFrom_(t.paidFrom);
+  const person = oneOf_(t.person, PEOPLE, 'person'), paidFrom = paidFrom_(t.paidFrom), paidTo = paidFrom_(t.paidTo);   // paidTo: a transfer into one of your accounts (still counts as spending)
   const date = date_(t.date);
   if (t.category === 'Credit Card') {
     const amount = Math.round(Number(t.amount) * 100) / 100;
@@ -715,7 +715,7 @@ function cleanTxn_(t) {
     sub: oneOf_(t.sub, SUB_CATEGORIES, 'sub-category'),
     method: oneOf_(t.method, PAYMENT_METHODS, 'payment method'),
     desc: text_(t.desc, 'Description'),
-    type: oneOf_(t.type, ['Expense', 'Income'], 'type'), paidFrom
+    type: oneOf_(t.type, ['Expense', 'Income'], 'type'), paidFrom, paidTo: t.type === 'Income' ? '' : paidTo
   };
 }
 

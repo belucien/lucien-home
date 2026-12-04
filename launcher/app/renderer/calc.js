@@ -248,6 +248,8 @@
         if (card && t.amount < 0) { push(a, t.date, t.amount, (t.sub || "Card") + " payment", "card"); return; }
         if (!card && t.type === "Income") { if (!salaryKeys.has(payKey(t))) push(a, t.date, t.amount, t.desc, "pay"); return; }   // same pay logged under Pay too: count once
         if (!card) push(a, t.date, -t.amount, t.desc + (payer ? ` (${t.person}'s share)` : ""), "spend");
+        const into = !card && t.paidTo && accts(D).find(x => x.id === t.paidTo);   // a transfer: spending from one account, landing in another
+        if (into && into.id !== (a && a.id)) { push(into, t.date, t.amount, t.desc + " (from " + (a ? a.name : t.person) + ")", "xfer"); ev[ev.length - 1].ref = t; if (ev.length > 1 && ev[ev.length - 2].acct === (a && a.id)) ev[ev.length - 2].ref = t; }
         if (t.amount > 0 && !payer) perBuy(t.person, t.date);           // card charges count as purchases too; a split purchase counts once
       });
       (D.billPaid || []).forEach(p => { const b = bills[p.billId]; if (b) push(billAcct(D, b, p.person), p.date, -p.amount, b.name + (/auto/i.test(p.how || "") ? " (autopay)" : ""), "bill"); });
