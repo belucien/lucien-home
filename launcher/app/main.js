@@ -20,7 +20,9 @@ if (isWin) app.setAppUserModelId(APP_ID);
 app.userAgentFallback = app.userAgentFallback.replace(/\s*Electron\/\S+/i, "").replace(/\s*lucien[-\w]*\/\S+/i, "");
 nativeTheme.themeSource = "dark";
 
-if (!app.requestSingleInstanceLock()) { app.quit(); }
+// a second copy (double-clicked while one is running) just wakes the first one and quits, without starting anything itself
+const primary = app.requestSingleInstanceLock();
+if (!primary) app.quit();
 
 /* ---------------- settings (link codes are encrypted with your Windows account) ---------------- */
 const DATA = () => app.getPath("userData");
@@ -55,6 +57,7 @@ function migrate(s) {
   }
 }
 function save() {
+  if (!loaded) return;   // never write the defaults over the real settings before they've been read (e.g. a second copy quitting)
   try {
     fs.mkdirSync(DATA(), { recursive: true });
     const out = structuredClone(settings);
@@ -79,6 +82,7 @@ function splitLink(link) {
 }
 
 let settings = structuredClone(DEFAULTS);   // replaced by load() once the app is ready
+let loaded = false;
 
 /* Family copy: the family installer carries the two app links (never the PIN). */
 function importFamily() {
@@ -162,7 +166,7 @@ async function refresh() {
   return s;
 }
 let timer = null;
-function schedule() { clearInterval(timer); timer = setInterval(refresh, REFRESH_MIN * 60 * 1000); }
+function schedule() { clearInterval(timer); timer = setInterval(() => refresh().catch(e => console.error("refresh failed", e)), REFRESH_MIN * 60 * 1000); }
 
 /* ---------------- notifications ---------------- */
 function quiet() {
@@ -178,7 +182,8 @@ function checkAlerts(s) {
   if (settings.notify.bills && s.budget.ok) {
     const seen = new Set();
     for (const v of [s.budgetHouse, s.budgetMine]) (v ? v.bills : []).forEach(b => {
-      if (b.days > 1 || seen.has(b.type + b.id + b.due)) return; seen.add(b.type + b.id + b.due);
+      // autopay bills pay themselves, so no reminder (Settings › Notifications says they're skipped)
+      if (b.days > 1 || b.autopay || seen.has(b.type + b.id + b.due)) return; seen.add(b.type + b.id + b.due);
       const when = b.days < 0 ? `was due ${-b.days} day${b.days === -1 ? "" : "s"} ago` : b.days === 0 ? "is due today" : "is due tomorrow";
       list.push({ key: `bill:${b.type}:${b.id}:${b.due}:${b.days <= 0 ? "d" : "t"}`, app: "budget", title: `${b.name} ${when}`, body: `${money(b.full)}${b.split ? ` (split ${money(b.full / Math.max(1, s.people.length || 2))} each)` : ""}${b.loan ? " · loan payment" : ""}.` });
     });
@@ -624,7 +629,8 @@ function takeJustUpdated() { const f = settings.updatedFrom; if (f && f !== app.
 /* ---------------- start ---------------- */
 app.on("second-instance", () => showMain());
 app.whenReady().then(() => {
-  settings = load(); importFamily(); loadCache();
+  if (!primary) return;
+  settings = load(); loaded = true; importFamily(); loadCache();
   // the Planner and Budget screens run in their own partitions ("persist:apps" was never used, so the list didn't apply)
   for (const part of ["persist:planner", "persist:budget"]) session.fromPartition(part).setPermissionRequestHandler((wc, perm, cb) => cb(["clipboard-sanitized-write", "notifications", "media", "fullscreen"].includes(perm)));
   const startHidden = process.argv.includes("--hidden") || settings.maint.startHidden;

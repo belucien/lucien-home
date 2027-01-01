@@ -34,6 +34,13 @@ const permLine = (mainJs.match(/^.*setPermissionRequestHandler.*$/m) || [""])[0]
 const permParts = [...permLine.matchAll(/"(persist:[a-z]+)"/g)].map(m => m[1]);
 ok(/partition: "persist:" \+ kind/.test(mainJs) && ["persist:planner", "persist:budget"].every(p => permParts.includes(p)), "permission list covers the Planner and Budget partitions");
 
+// 2c. a second copy of Lucien Home must not start up or write settings before they're read
+ok(/const primary = app\.requestSingleInstanceLock\(\)/.test(mainJs) && /whenReady\(\)\.then\(\(\) => \{\s*if \(!primary\) return;/.test(mainJs), "a second copy stops before starting anything");
+ok(/function save\(\) \{\s*if \(!loaded\) return;/.test(mainJs) && /settings = load\(\); loaded = true;/.test(mainJs), "settings are never saved before they are loaded");
+// 2d. bill reminders skip autopay bills, as Settings › Notifications promises
+const alertsFn = (mainJs.match(/function checkAlerts[\s\S]*?\n\}/) || [""])[0];
+ok(/b\.autopay/.test(alertsFn), "bill reminders skip autopay bills");
+
 // 3. calculations on sample data
 const Calc = require(path.join(ROOT, "launcher", "app", "renderer", "calc.js"));
 const pad = n => String(n).padStart(2, "0"), d0 = new Date(), ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());

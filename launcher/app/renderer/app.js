@@ -42,7 +42,7 @@ const me = () => (S.settings && S.settings.who) || (B() && B().me) || "";
 /* Everything coming up in the next n days, from both apps (bills for Household plus your own) */
 function upcoming(n = 7) {
   const out = [];
-  const p = P(); if (p) p.countdowns.filter(c => c.days <= n && !(c.kind === "holiday" && c.days > n)).forEach(c => out.push({ src: "planner", kind: c.kind === "holiday" ? "Holiday" : c.label, name: c.name, date: c.start, days: c.days, now: c.now, time: c.time, end: c.end, place: c.place }));
+  const p = P(); if (p) p.countdowns.filter(c => c.days <= n).forEach(c => out.push({ src: "planner", kind: c.kind === "holiday" ? "Holiday" : c.label, name: c.name, date: c.start, days: c.days, now: c.now, time: c.time, end: c.end, place: c.place }));
   const seen = new Set();
   for (const v of [S.sum && S.sum.budgetHouse, S.sum && S.sum.budgetMine]) (v ? v.bills : []).forEach(b => {
     const k = b.type + b.id + b.due; if (seen.has(k) || b.days > n) return; seen.add(k);
@@ -775,7 +775,7 @@ lh.onSummaries(s => { S.sum = s; if (!$("#welcomeOv").hidden) paintWelcome(); co
 lh.onAlerts(a => { S.alerts = a; badge(); if (S.view === "alerts") render(); });
 lh.onNav(v => { if (v === "settings") S.setPage = "apps"; if (v.startsWith("settings:")) { S.setPage = v.split(":")[1]; v = "settings"; } go(v); });
 lh.onToast(m => toast(m));
-lh.onApp(a => { const was = S.app.open; S.app = a; if (!!was !== !!a.open || was !== a.open) render(); else { appBar(); railApps(); $("#back").disabled = a.open ? !a.canBack : !S.hist.length; $("#fwd").disabled = a.open ? !a.canFwd : !S.fwd.length; } });
+lh.onApp(a => { const was = S.app.open; S.app = a; if (was !== a.open) render(); else { appBar(); railApps(); $("#back").disabled = a.open ? !a.canBack : !S.hist.length; $("#fwd").disabled = a.open ? !a.canFwd : !S.fwd.length; } });
 lh.onMaximized(maxIcon);
 lh.onUpdate(applyUpdate);
 lh.onMaint(m => { S.maint = m; if (S.view === "settings") render(); });
